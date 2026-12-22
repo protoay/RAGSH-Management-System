@@ -13,35 +13,27 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../app/AppContext';
 import { LocalUserRecord, LocalUserRole } from '../../domain/types';
+import { ALL_ROLES, ROLE_META } from '../../domain/rbac';
 import { generateId, hashPassword, nowIso } from '../../domain/utils';
 import { schoolRepo } from '../../data/repositories/SchoolRepository';
 
-const ROLE_STYLES: Record<LocalUserRole, { label: string; labelBn: string; cls: string }> = {
-  admin: {
-    label: 'Admin',
-    labelBn: 'অ্যাডমিন',
-    cls: 'bg-[#0E5A61]/15 text-[#0E5A61] dark:bg-[#7CD0D8]/20 dark:text-[#7CD0D8]',
-  },
-  teacher: {
-    label: 'Teacher',
-    labelBn: 'শিক্ষক',
-    cls: 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300',
-  },
-  accountant: {
-    label: 'Accountant',
-    labelBn: 'হিসাবরক্ষক',
-    cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
-  },
-  viewer: {
-    label: 'Viewer',
-    labelBn: 'পর্যবেক্ষক',
-    cls: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-  },
-};
-
 export const UsersPage: React.FC = () => {
-  const { settings, localAuthInfo, localUsers, auditEvents, refreshAll, toast, currentActor } = useApp();
+  const { settings, students, localAuthInfo, localUsers, auditEvents, refreshAll, toast, currentActor } = useApp();
   const bn = settings.language === 'bn';
+
+  const activeStudents = useMemo(
+    () =>
+      students
+        .filter((s) => !s.deletedAt && s.status === 'active')
+        .sort((a, b) => a.className.localeCompare(b.className) || a.roll.localeCompare(b.roll)),
+    [students]
+  );
+
+  const studentById = useMemo(() => {
+    const map = new Map<string, (typeof students)[number]>();
+    for (const s of students) map.set(s.id, s);
+    return map;
+  }, [students]);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [resetTarget, setResetTarget] = useState<LocalUserRecord | null>(null);
@@ -52,6 +44,7 @@ export const UsersPage: React.FC = () => {
     email: '',
     phone: '',
     role: 'teacher' as LocalUserRole,
+    studentId: '',
     password: '',
   });
 
@@ -80,6 +73,7 @@ export const UsersPage: React.FC = () => {
         email: form.email.trim(),
         phone: form.phone.trim(),
         role: form.role,
+        studentId: form.role === 'student' && form.studentId ? form.studentId : undefined,
         active: true,
         passwordHash: hash,
         passwordSalt: salt,
@@ -91,7 +85,7 @@ export const UsersPage: React.FC = () => {
     );
     await refreshAll();
     setCreateOpen(false);
-    setForm({ username: '', fullName: '', email: '', phone: '', role: 'teacher', password: '' });
+    setForm({ username: '', fullName: '', email: '', phone: '', role: 'teacher', studentId: '', password: '' });
     toast('success', bn ? `ব্যবহারকারী "${uname}" তৈরি হয়েছে।` : `User "${uname}" created.`);
   };
 
@@ -126,6 +120,20 @@ export const UsersPage: React.FC = () => {
     await refreshAll();
   };
 
+  const handleChangeRole = async (user: LocalUserRecord, nextRole: LocalUserRole) => {
+    await schoolRepo.saveLocalUser(
+      {
+        ...user,
+        role: nextRole,
+        studentId: nextRole === 'student' ? user.studentId : undefined,
+        updatedAt: nowIso(),
+      },
+      currentActor
+    );
+    await refreshAll();
+    toast('success', bn ? 'ব্যবহারকারীর রোল আপডেট হয়েছে।' : 'User role updated.');
+  };
+
   const handleDelete = async (user: LocalUserRecord) => {
     await schoolRepo.deleteLocalUser(user.id, currentActor);
     await refreshAll();
@@ -147,7 +155,13 @@ export const UsersPage: React.FC = () => {
   };
 
   const roleCounts = useMemo(() => {
-    const counts = { admin: localAuthInfo ? 1 : 0, teacher: 0, accountant: 0, viewer: 0 };
+    const counts: Record<LocalUserRole, number> = {
+      admin: localAuthInfo ? 1 : 0,
+      teacher: 0,
+      student: 0,
+      accountant: 0,
+      viewer: 0,
+    };
     for (const u of localUsers) counts[u.role] = (counts[u.role] ?? 0) + 1;
     return counts;
   }, [localUsers, localAuthInfo]);
@@ -186,11 +200,11 @@ export const UsersPage: React.FC = () => {
       </div>
 
       {/* Role Summary Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        {(['admin', 'teacher', 'accountant', 'viewer'] as LocalUserRole[]).map((role) => (
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+        {ALL_ROLES.map((role) => (
           <div key={role} className="bg-white dark:bg-[#15242A] border border-[#D4DEE1] dark:border-[#274049] rounded-xl p-3.5">
-            <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ${ROLE_STYLES[role].cls}`}>
-              {bn ? ROLE_STYLES[role].labelBn : ROLE_STYLES[role].label}
+            <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ${ROLE_META[role].badgeCls}`}>
+              {bn ? ROLE_META[role].labelBn : ROLE_META[role].label}
             </span>
             <div className="mt-2 text-2xl font-bold font-mono">{roleCounts[role]}</div>
           </div>
@@ -223,8 +237,8 @@ export const UsersPage: React.FC = () => {
                     <div className="font-mono text-[10px] text-[#526B73]">@{localAuthInfo.adminUsername} (Primary)</div>
                   </td>
                   <td className="px-3.5 py-2.5">
-                    <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ${ROLE_STYLES.admin.cls}`}>
-                      {bn ? ROLE_STYLES.admin.labelBn : ROLE_STYLES.admin.label}
+                    <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ${ROLE_META.admin.badgeCls}`}>
+                      {bn ? ROLE_META.admin.labelBn : ROLE_META.admin.label}
                     </span>
                   </td>
                   <td className="px-3.5 py-2.5 text-[#526B73]">—</td>
@@ -241,16 +255,32 @@ export const UsersPage: React.FC = () => {
                   </td>
                 </tr>
               )}
-              {localUsers.map((u) => (
+              {localUsers.map((u) => {
+                const linked = u.studentId ? studentById.get(u.studentId) : undefined;
+                return (
                 <tr key={u.id}>
                   <td className="px-3.5 py-2.5">
                     <div className="font-medium">{u.fullName}</div>
                     <div className="font-mono text-[10px] text-[#526B73]">@{u.username}</div>
+                    {linked && (
+                      <div className="text-[10px] text-emerald-700 dark:text-emerald-400 mt-0.5">
+                        {bn ? 'সংযুক্ত:' : 'Linked:'} {linked.name} ({linked.className}-{linked.section}, #{linked.roll})
+                      </div>
+                    )}
                   </td>
                   <td className="px-3.5 py-2.5">
-                    <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ${ROLE_STYLES[u.role].cls}`}>
-                      {bn ? ROLE_STYLES[u.role].labelBn : ROLE_STYLES[u.role].label}
-                    </span>
+                    <select
+                      value={u.role}
+                      onChange={(e) => handleChangeRole(u, e.target.value as LocalUserRole)}
+                      aria-label={`Change role for ${u.username}`}
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold border border-transparent focus:border-[#0E5A61] cursor-pointer ${ROLE_META[u.role].badgeCls}`}
+                    >
+                      {ALL_ROLES.map((r) => (
+                        <option key={r} value={r} className="bg-white dark:bg-[#15242A] text-[#16313A] dark:text-[#E8F0F2]">
+                          {bn ? ROLE_META[r].labelBn : ROLE_META[r].label}
+                        </option>
+                      ))}
+                    </select>
                   </td>
                   <td className="px-3.5 py-2.5 text-[#526B73]">
                     <div>{u.phone || '—'}</div>
@@ -291,7 +321,8 @@ export const UsersPage: React.FC = () => {
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
               {!localAuthInfo && localUsers.length === 0 && (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-[#526B73]">
@@ -352,14 +383,38 @@ export const UsersPage: React.FC = () => {
               </div>
               <div>
                 <label className="block font-medium text-[#526B73] mb-1">{bn ? 'রোল' : 'Role'}</label>
-                <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as LocalUserRole })} className="w-full rounded-lg border border-[#D4DEE1] dark:border-[#274049] bg-white dark:bg-[#0F1A1E] px-2.5 py-2 text-sm">
+                <select
+                  value={form.role}
+                  onChange={(e) => setForm({ ...form, role: e.target.value as LocalUserRole })}
+                  className="w-full rounded-lg border border-[#D4DEE1] dark:border-[#274049] bg-white dark:bg-[#0F1A1E] px-2.5 py-2 text-sm"
+                >
                   <option value="teacher">{bn ? 'শিক্ষক (Teacher)' : 'Teacher'}</option>
+                  <option value="student">{bn ? 'শিক্ষার্থী (Student)' : 'Student'}</option>
                   <option value="accountant">{bn ? 'হিসাবরক্ষক (Accountant)' : 'Accountant'}</option>
                   <option value="admin">{bn ? 'অ্যাডমিন (Admin)' : 'Admin'}</option>
                   <option value="viewer">{bn ? 'পর্যবেক্ষক (Viewer)' : 'Viewer'}</option>
                 </select>
               </div>
             </div>
+            {form.role === 'student' && (
+              <div>
+                <label className="block font-medium text-[#526B73] mb-1">
+                  {bn ? 'শিক্ষার্থী প্রোফাইল সংযুক্ত করুন (ঐচ্ছিক)' : 'Link Student Record (Optional)'}
+                </label>
+                <select
+                  value={form.studentId}
+                  onChange={(e) => setForm({ ...form, studentId: e.target.value })}
+                  className="w-full rounded-lg border border-[#D4DEE1] dark:border-[#274049] bg-white dark:bg-[#0F1A1E] px-2.5 py-2 text-sm"
+                >
+                  <option value="">{bn ? '— পরে সংযুক্ত করুন —' : '— Select student later —'}</option>
+                  {activeStudents.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} — Class {s.className}-{s.section}, Roll {s.roll} ({s.academicYear})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block font-medium text-[#526B73] mb-1">{bn ? 'মোবাইল' : 'Phone'}</label>

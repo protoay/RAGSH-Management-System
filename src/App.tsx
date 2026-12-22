@@ -2,9 +2,13 @@ import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider, useApp } from './app/AppContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { getDefaultRouteForRole } from './domain/rbac';
 import { Layout } from './app/Layout';
 import { AuthScreen } from './features/auth/AuthScreen';
 import { DashboardPage } from './features/dashboard/DashboardPage';
+import { TeacherDashboardPage } from './features/dashboard/TeacherDashboardPage';
+import { StudentDashboardPage } from './features/dashboard/StudentDashboardPage';
 import { StudentsPage } from './features/students/StudentsPage';
 import { DailyAttendancePage } from './features/attendance/DailyAttendancePage';
 import { EnquiriesPage } from './features/enquiries/EnquiriesPage';
@@ -39,7 +43,7 @@ const HashVerifyRedirect: React.FC = () => {
 };
 
 const AppRoutes: React.FC = () => {
-  const { ready, localAuthenticated, firebaseUser } = useApp();
+  const { ready, localAuthenticated, firebaseUser, currentRole } = useApp();
 
   if (!ready) {
     return (
@@ -50,6 +54,16 @@ const AppRoutes: React.FC = () => {
   }
 
   const isAuthenticated = localAuthenticated || Boolean(firebaseUser);
+  const roleHomeElement =
+    currentRole === 'teacher' ? (
+      <Navigate to="/teacher-dashboard" replace />
+    ) : currentRole === 'student' ? (
+      <Navigate to="/student-dashboard" replace />
+    ) : (
+      <ProtectedRoute allowedRoles={['admin', 'accountant', 'viewer']}>
+        <DashboardPage />
+      </ProtectedRoute>
+    );
 
   return (
     <Routes>
@@ -81,25 +95,41 @@ const AppRoutes: React.FC = () => {
         <Route path="*" element={<AuthScreen />} />
       ) : (
         <Route path="/" element={<Layout />}>
-          <Route index element={<DashboardPage />} />
-          <Route path="students" element={<StudentsPage />} />
-          <Route path="attendance" element={<DailyAttendancePage />} />
-          <Route path="enquiries" element={<EnquiriesPage />} />
-          <Route path="subjects" element={<SubjectsPage />} />
-          <Route path="marks-entry" element={<MarksEntryPage />} />
-          <Route path="marks-matrix" element={<MarksMatrixPage />} />
-          <Route path="results" element={<ResultsPage />} />
-          <Route path="documents" element={<DocumentsPage />} />
-          <Route path="fees" element={<FeesPage />} />
-          <Route path="expenses" element={<ExpensesPage />} />
-          <Route path="seat-map" element={<SeatMapPage />} />
-          <Route path="reports" element={<ReportsHubPage />} />
-          <Route path="promotion" element={<PromotionPage />} />
-          <Route path="users" element={<UsersPage />} />
-          <Route path="ai-assistant" element={<AiAssistantPage />} />
-          <Route path="settings" element={<SettingsPage />} />
-          <Route path="help" element={<HelpPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route index element={roleHomeElement} />
+          <Route
+            path="teacher-dashboard"
+            element={
+              <ProtectedRoute allowedRoles={['admin', 'teacher']}>
+                <TeacherDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="student-dashboard"
+            element={
+              <ProtectedRoute allowedRoles={['admin', 'student']}>
+                <StudentDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="students" element={<ProtectedRoute><StudentsPage /></ProtectedRoute>} />
+          <Route path="attendance" element={<ProtectedRoute><DailyAttendancePage /></ProtectedRoute>} />
+          <Route path="enquiries" element={<ProtectedRoute><EnquiriesPage /></ProtectedRoute>} />
+          <Route path="subjects" element={<ProtectedRoute><SubjectsPage /></ProtectedRoute>} />
+          <Route path="marks-entry" element={<ProtectedRoute><MarksEntryPage /></ProtectedRoute>} />
+          <Route path="marks-matrix" element={<ProtectedRoute><MarksMatrixPage /></ProtectedRoute>} />
+          <Route path="results" element={<ProtectedRoute><ResultsPage /></ProtectedRoute>} />
+          <Route path="documents" element={<ProtectedRoute><DocumentsPage /></ProtectedRoute>} />
+          <Route path="fees" element={<ProtectedRoute><FeesPage /></ProtectedRoute>} />
+          <Route path="expenses" element={<ProtectedRoute><ExpensesPage /></ProtectedRoute>} />
+          <Route path="seat-map" element={<ProtectedRoute><SeatMapPage /></ProtectedRoute>} />
+          <Route path="reports" element={<ProtectedRoute><ReportsHubPage /></ProtectedRoute>} />
+          <Route path="promotion" element={<ProtectedRoute><PromotionPage /></ProtectedRoute>} />
+          <Route path="users" element={<ProtectedRoute allowedRoles={['admin']}><UsersPage /></ProtectedRoute>} />
+          <Route path="ai-assistant" element={<ProtectedRoute><AiAssistantPage /></ProtectedRoute>} />
+          <Route path="settings" element={<ProtectedRoute allowedRoles={['admin']}><SettingsPage /></ProtectedRoute>} />
+          <Route path="help" element={<ProtectedRoute><HelpPage /></ProtectedRoute>} />
+          <Route path="*" element={<Navigate to={getDefaultRouteForRole(currentRole)} replace />} />
         </Route>
       )}
     </Routes>

@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'teacher' | 'viewer';
+export type UserRole = 'admin' | 'teacher' | 'student' | 'viewer';
 
 export type StudentStatus = 'active' | 'transferred' | 'passed_out' | 'archived';
 
@@ -600,7 +600,7 @@ export interface HallRoomRecord {
   notes?: string;
 }
 
-export type LocalUserRole = 'admin' | 'teacher' | 'accountant' | 'viewer';
+export type LocalUserRole = 'admin' | 'teacher' | 'student' | 'accountant' | 'viewer';
 
 export interface LocalUserRecord {
   id: string;
@@ -609,6 +609,7 @@ export interface LocalUserRecord {
   email?: string;
   phone?: string;
   role: LocalUserRole;
+  studentId?: string;
   active: boolean;
   passwordHash: string;
   passwordSalt: string;
@@ -617,3 +618,20 @@ export interface LocalUserRecord {
   updatedAt: string;
 }
 
+export interface SessionUser {
+  id: string;
+  username: string;
+  fullName: string;
+  email?: string;
+  role: LocalUserRole;
+  studentId?: string;
+  source: 'local-admin' | 'local-user' | 'server' | 'firebase';
+}
+
+export interface LoginResult {
+  ok: boolean;
+  user?: SessionUser;
+  role?: LocalUserRole;
+  redirectTo?: string;
+  error?: string;
+}

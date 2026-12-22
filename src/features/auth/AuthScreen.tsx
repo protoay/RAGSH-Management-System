@@ -1,10 +1,19 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { GraduationCap, Globe, Lock, ShieldCheck, UserCheck } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, Code2, GraduationCap, Globe, Lock, MapPin, Phone } from 'lucide-react';
 import { useApp } from '../../app/AppContext';
+import { getDefaultRouteForRole } from '../../domain/rbac';
+import {
+  DEFAULT_INSTITUTION_PROFILE,
+  DEVELOPER_PROFILE,
+  LIFETIME_COPYRIGHT_BN,
+  LIFETIME_COPYRIGHT_EN,
+} from '../../domain/credits';
+import { toBanglaDigits } from '../../domain/utils';
 
 export const AuthScreen: React.FC = () => {
   const { hasLocalAuth, setupLocalAdmin, loginLocal, signInGoogle, settings, updateSettings, toast } = useApp();
+  const navigate = useNavigate();
   const isBn = settings.language === 'bn';
 
   // Setup state
@@ -53,6 +62,7 @@ export const AuthScreen: React.FC = () => {
         username,
         password,
       });
+      navigate('/', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -65,76 +75,159 @@ export const AuthScreen: React.FC = () => {
     setError('');
     setBusy(true);
     try {
-      const ok = await loginLocal(loginUser, loginPass);
-      if (!ok) {
-        setError(isBn ? 'ইউজারনেম বা পাসওয়ার্ড সঠিক নয়।' : 'Invalid username or password.');
-        toast('error', isBn ? 'লগইন ব্যর্থ হয়েছে' : 'Login failed');
+      const res = await loginLocal(loginUser, loginPass);
+      if (!res.ok) {
+        setError(res.error || (isBn ? 'ইউজারনেম বা পাসওয়ার্ড সঠিক নয়।' : 'Invalid username or password.'));
+        toast('error', res.error || (isBn ? 'লগইন ব্যর্থ হয়েছে' : 'Login failed'));
+        return;
       }
+      const target = res.redirectTo || (res.role ? getDefaultRouteForRole(res.role) : '/');
+      navigate(target, { replace: true });
     } finally {
       setBusy(false);
     }
   };
 
+  const schoolPrimary = isBn
+    ? settings.schoolNameBn || settings.schoolName || DEFAULT_INSTITUTION_PROFILE.schoolNameBn
+    : settings.schoolName || DEFAULT_INSTITUTION_PROFILE.schoolName;
+  const schoolSecondary = isBn
+    ? settings.schoolName || DEFAULT_INSTITUTION_PROFILE.schoolName
+    : settings.schoolNameBn || DEFAULT_INSTITUTION_PROFILE.schoolNameBn;
+  const schoolEiin = settings.eiin || DEFAULT_INSTITUTION_PROFILE.eiin;
+  const schoolAddress = settings.address || DEFAULT_INSTITUTION_PROFILE.address;
+  const activeYear = settings.academicYear || String(new Date().getFullYear());
+
   return (
     <div className="min-h-screen bg-[#E9EEF0] dark:bg-[#0F1A1E] flex flex-col lg:flex-row">
       {/* Left Institutional Brand Column */}
-      <div className="lg:w-[44%] bg-[#0E5A61] text-white p-8 lg:p-14 flex flex-col justify-between">
-        <div>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center">
-                <GraduationCap className="w-6 h-6 text-white" />
-              </div>
-              <span className="text-lg font-semibold tracking-tight">School Management System</span>
-            </div>
-            <button
-              onClick={() => updateSettings({ ...settings, language: isBn ? 'en' : 'bn' })}
-              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 transition"
-            >
-              <Globe className="w-3.5 h-3.5" />
-              {isBn ? 'English' : 'বাংলা'}
-            </button>
-          </div>
+      <aside className="relative overflow-hidden lg:w-[45%] xl:w-[44%] bg-gradient-to-br from-[#062C30] via-[#0E5A61] to-[#0A474D] text-white p-6 sm:p-8 lg:p-12 flex flex-col justify-between">
+        {/* Subtle Animated Ambient Glows & Geometric Dot Texture */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.09)_1px,transparent_1px)] [background-size:22px_22px] opacity-35"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-[#2DD4BF]/15 blur-3xl animate-pulse [animation-duration:6s]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 -right-20 w-80 h-80 rounded-full bg-[#E0A22A]/15 blur-3xl animate-pulse [animation-duration:8s]"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[#E0A22A]/80 to-transparent"
+        />
 
-          <h1 className="mt-12 text-3xl lg:text-4xl font-semibold leading-tight tracking-tight">
-            {isBn
-              ? 'অফলাইন-ফার্স্ট একাডেমিক ফলাফল ও বিদ্যালয় ব্যবস্থাপনা'
-              : 'Offline-first academic records & result management'}
-          </h1>
-          <p className="mt-4 text-sm lg:text-base text-white/80 leading-relaxed max-w-md">
-            {isBn
-              ? 'ইন্টারনেট ছাড়াই শিক্ষার্থী, বিষয়, নম্বর এন্ট্রি, মার্কশিট, প্রমোশন, আর্কাইভ এবং ব্যাকআপ পরিচালনা করুন। কোনো মেশিন আইডি বা লাইসেন্স কী-এর প্রয়োজন নেই।'
-              : 'Manage students, subjects, marksheets, promotion, archives, and JSON backups completely offline. No Machine ID, no vendor license gate, and no locked archives.'}
-          </p>
+        {/* Top Bar: System Label & Bilingual Toggle */}
+        <div className="relative z-10 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-lg bg-white/12 border border-white/20 flex items-center justify-center shrink-0">
+              <GraduationCap className="w-4.5 h-4.5 text-[#E0A22A]" />
+            </span>
+            <span className="text-xs font-semibold uppercase tracking-[0.14em] text-white/85 truncate">
+              {isBn ? 'বিদ্যালয় ব্যবস্থাপনা পোর্টাল' : 'School Management Portal'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => updateSettings({ ...settings, language: isBn ? 'en' : 'bn' })}
+            className="shrink-0 inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 backdrop-blur-sm transition duration-200 hover:-translate-y-0.5 cursor-pointer"
+          >
+            <Globe className="w-3.5 h-3.5" />
+            {isBn ? 'English' : 'বাংলা'}
+          </button>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-white/15 space-y-2.5 text-sm text-white/85">
-          <div className="flex items-center gap-2.5">
-            <ShieldCheck className="w-4 h-4 shrink-0 text-[#E0A22A]" />
-            <span>
-              {isBn
-                ? 'IndexedDB লোকাল স্টোরেজ + ঐচ্ছিক Firebase ক্লাউড সিঙ্ক'
-                : 'Local IndexedDB database with optional Firebase cloud sync'}
-            </span>
+        {/* Center: Modern School Identity Header */}
+        <div className="relative z-10 my-10 lg:my-0 animate-preview-enter">
+          <div className="rounded-2xl bg-white/[0.08] border border-white/15 backdrop-blur-md p-6 sm:p-7 shadow-2xl shadow-black/20 transition-transform duration-300 hover:-translate-y-0.5">
+            <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-start xl:items-center gap-5">
+              <div className="relative shrink-0">
+                <div className="w-20 h-20 rounded-2xl bg-white/95 p-2 shadow-lg ring-4 ring-[#E0A22A]/35 flex items-center justify-center overflow-hidden">
+                  {settings.logoDataUrl ? (
+                    <img
+                      src={settings.logoDataUrl}
+                      alt={schoolPrimary}
+                      className="w-full h-full object-contain"
+                    />
+                  ) : (
+                    <GraduationCap className="w-10 h-10 text-[#0E5A61]" />
+                  )}
+                </div>
+              </div>
+
+              <div className="min-w-0 space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider uppercase text-[#F4C45D]">
+                  <span>{isBn ? `স্থাপিত: ${toBanglaDigits(DEFAULT_INSTITUTION_PROFILE.estd)}` : `ESTD. ${DEFAULT_INSTITUTION_PROFILE.estd}`}</span>
+                  <span className="opacity-60">•</span>
+                  <span className="font-mono">
+                    EIIN: {isBn ? toBanglaDigits(schoolEiin) : schoolEiin}
+                  </span>
+                </div>
+                <h1 className="text-2xl sm:text-[1.7rem] font-bold leading-snug tracking-tight text-white">
+                  {schoolPrimary}
+                </h1>
+                {schoolSecondary && schoolSecondary !== schoolPrimary && (
+                  <p className="text-sm text-white/75 font-medium">{schoolSecondary}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-5 pt-4 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs text-white/85">
+              <div className="inline-flex items-center gap-1.5 min-w-0">
+                <MapPin className="w-3.5 h-3.5 text-[#E0A22A] shrink-0" />
+                <span className="truncate">{schoolAddress}</span>
+              </div>
+              <div className="font-mono text-[11px] px-2.5 py-1 rounded-md bg-white/10 border border-white/15 text-white/95">
+                {isBn ? `শিক্ষাবর্ষ ${toBanglaDigits(activeYear)}` : `Academic Year ${activeYear}`}
+              </div>
+            </div>
           </div>
-          <div className="flex items-center gap-2.5">
-            <UserCheck className="w-4 h-4 shrink-0 text-[#E0A22A]" />
-            <span>
-              {isBn
-                ? '৬ষ্ঠ–৮ম (৩৩% র-বেস) এবং ৯ম–১০ম (কম্পোনেন্ট পাস) নির্ভুল গণনা'
-                : 'Exact Classes 6–8 (33% raw base) & 9–10 (component pass) rules'}
-            </span>
-          </div>
-          <div className="pt-2">
+
+          <div className="mt-5 flex items-center justify-start px-1">
             <Link
               to="/public-result"
-              className="inline-flex items-center gap-1.5 text-xs font-medium underline underline-offset-4 text-white hover:text-[#E0A22A]"
+              className="group inline-flex items-center gap-2 text-xs font-medium text-white/90 hover:text-[#F4C45D] transition"
             >
-              {isBn ? 'পাবলিক ফলাফল অনুসন্ধান করুন →' : 'Open Public Result Lookup →'}
+              <span className="underline underline-offset-4 decoration-white/40 group-hover:decoration-[#F4C45D]">
+                {isBn ? 'পাবলিক ফলাফল অনুসন্ধান' : 'Public Result Lookup'}
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
             </Link>
           </div>
         </div>
-      </div>
+
+        {/* Bottom: Developer Credit, Contact Info & Copyright Notice */}
+        <div className="relative z-10 pt-5 border-t border-white/15 space-y-3">
+          <div className="rounded-xl bg-black/20 border border-white/10 border-l-2 border-l-[#E0A22A] px-4 py-3 backdrop-blur-sm space-y-1.5">
+            <div className="flex items-start gap-2.5 text-xs sm:text-[13px] text-white/95 font-medium leading-relaxed">
+              <Code2 className="w-4 h-4 text-[#E0A22A] shrink-0 mt-0.5" />
+              <span>
+                Developed by {DEVELOPER_PROFILE.en.name}
+                <span className="mx-1.5 text-white/40">|</span>
+                <a
+                  href="tel:01710090768"
+                  className="inline-flex items-center gap-1 whitespace-nowrap text-[#F4C45D] hover:text-[#ffe08a] hover:underline underline-offset-2 transition"
+                >
+                  <Phone className="w-3 h-3 shrink-0" />
+                  Phone: 01710090768
+                </a>
+              </span>
+            </div>
+            <p className="pl-6.5 text-[11px] text-white/65">
+              {isBn
+                ? `${DEVELOPER_PROFILE.bn.role} · ইনডেক্স নং: ${DEVELOPER_PROFILE.indexNo}`
+                : `${DEVELOPER_PROFILE.en.role} · Index No: ${DEVELOPER_PROFILE.indexNo}`}
+            </p>
+          </div>
+
+          <p className="text-[10px] leading-relaxed text-white/60">
+            {isBn ? LIFETIME_COPYRIGHT_BN : LIFETIME_COPYRIGHT_EN}
+          </p>
+        </div>
+      </aside>
 
       {/* Right Form Surface */}
       <div className="flex-1 flex items-center justify-center p-6 lg:p-12">
@@ -142,8 +235,8 @@ export const AuthScreen: React.FC = () => {
           <h2 className="text-xl font-semibold text-[#16313A] dark:text-[#E8F0F2]">
             {hasLocalAuth
               ? isBn
-                ? 'অ্যাডমিন লগইন'
-                : 'Administrator Sign In'
+                ? 'পোর্টাল লগইন'
+                : 'Portal Sign In'
               : isBn
                 ? 'প্রাথমিক প্রতিষ্ঠান সেটআপ'
                 : 'First-Run Institution Setup'}
@@ -151,8 +244,8 @@ export const AuthScreen: React.FC = () => {
           <p className="mt-1 text-sm text-[#526B73] dark:text-[#99B0B8]">
             {hasLocalAuth
               ? isBn
-                ? 'আপনার লোকাল অ্যাকাউন্ট অথবা গুগল অ্যাকাউন্ট দিয়ে প্রবেশ করুন।'
-                : 'Sign in using your local administrator account or Google account.'
+                ? 'অ্যাডমিন, শিক্ষক, শিক্ষার্থী বা স্টাফ অ্যাকাউন্ট অথবা গুগল দিয়ে প্রবেশ করুন।'
+                : 'Sign in with your admin, teacher, student, or staff account — or Google.'
               : isBn
                 ? 'আপনার বিদ্যালয়ের তথ্য এবং একটি নিরাপদ অ্যাডমিন পাসওয়ার্ড তৈরি করুন।'
                 : 'Enter your institution details and create a secure administrator password.'}

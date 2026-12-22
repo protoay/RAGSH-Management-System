@@ -14,14 +14,18 @@ import {
   HallRoomRecord,
   LocalAuthConfig,
   LocalUserRecord,
+  LocalUserRole,
+  LoginResult,
   MarkRecord,
   NoticeRecord,
   SchoolSettings,
+  SessionUser,
   Student,
   Subject,
   SyncOutboxItem,
   TimetableEntry,
 } from '../domain/types';
+import { getDefaultRouteForRole, normalizeRole, safeEqualString } from '../domain/rbac';
 import { createDefaultSettings, db } from '../data/db';
 import { schoolRepo } from '../data/repositories/SchoolRepository';
 import { auth, googleProvider, isFirebaseConfigured, testFirestoreConnection } from '../data/firebase/firebase';
@@ -58,6 +62,9 @@ interface AppContextValue {
   needsCredentialUpdate: boolean;
   hasLocalAuth: boolean;
   localAuthenticated: boolean;
+  currentUser: SessionUser | null;
+  currentRole: LocalUserRole;
+  authToken: string | null;
   firebaseUser: User | null;
   authReady: boolean;
   syncStatus: SyncStatus;
@@ -75,7 +82,7 @@ interface AppContextValue {
     password: string;
   }) => Promise<void>;
   changeLocalPassword: (newUsername: string, newPassword: string) => Promise<void>;
-  loginLocal: (username: string, password: string) => Promise<boolean>;
+  loginLocal: (username: string, password: string) => Promise<LoginResult>;
   logout: () => Promise<void>;
   signInGoogle: () => Promise<void>;
   syncNow: () => Promise<void>;
@@ -91,7 +98,50 @@ export const useApp = (): AppContextValue => {
   return ctx;
 };
 
-const SESSION_KEY = 'sms_local_session_v1';
+const SESSION_KEY = 'sms_local_session_v2';
+
+function persistSessionUser(user: SessionUser | null) {
+  if (!user) {
+    sessionStorage.removeItem(SESSION_KEY);
+    return;
+  }
+  const safeMarker: SessionUser = {
+    id: user.id,
+    username: user.username,
+    fullName: user.fullName,
+    email: user.email,
+    role: normalizeRole(user.role),
+    studentId: user.studentId,
+    source: user.source,
+  };
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(safeMarker));
+}
+
+function readStoredSessionUser(): SessionUser | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SessionUser>;
+    if (!parsed || typeof parsed.id !== 'string' || typeof parsed.username !== 'string') return null;
+    return {
+      id: parsed.id,
+      username: parsed.username,
+      fullName: typeof parsed.fullName === 'string' && parsed.fullName ? parsed.fullName : parsed.username,
+      email: typeof parsed.email === 'string' ? parsed.email : undefined,
+      role: normalizeRole(parsed.role),
+      studentId: typeof parsed.studentId === 'string' ? parsed.studentId : undefined,
+      source:
+        parsed.source === 'local-admin' ||
+        parsed.source === 'local-user' ||
+        parsed.source === 'server' ||
+        parsed.source === 'firebase'
+          ? parsed.source
+          : 'local-user',
+    };
+  } catch {
+    return null;
+  }
+}
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const isOnline = useOnlineStatus();
@@ -118,6 +168,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [localAuthInfo, setLocalAuthInfo] = useState<(LocalAuthConfig & { id: string }) | null>(null);
   const [hasLocalAuth, setHasLocalAuth] = useState(false);
   const [localAuthenticated, setLocalAuthenticated] = useState(false);
+  const [currentUser, setCurrentUser] = useState<SessionUser | null>(null);
+  // Bearer token stays strictly in React memory — never persisted to Web Storage.
+  const [authToken, setAuthToken] = useState<string | null>(null);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('offline');
@@ -191,8 +244,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     (async () => {
       await schoolRepo.init();
       await refreshAll();
-      if (sessionStorage.getItem(SESSION_KEY) === '1') {
-        setLocalAuthenticated(true);
+      const restored = readStoredSessionUser();
+      if (restored) {
+        if (restored.source === 'local-admin') {
+          const la = await schoolRepo.getLocalAuth();
+          if (la && mounted) {
+            setCurrentUser({
+              id: la.id,
+              username: la.adminUsername,
+              fullName: la.adminName,
+              role: normalizeRole(la.role || 'admin'),
+              source: 'local-admin',
+            });
+            setLocalAuthenticated(true);
+          } else {
+            persistSessionUser(null);
+          }
+        } else if (restored.source === 'local-user') {
+          const users = await schoolRepo.listLocalUsers();
+          const matched = users.find((u) => u.id === restored.id && u.active);
+          if (matched && mounted) {
+            const refreshedUser: SessionUser = {
+              id: matched.id,
+              username: matched.username,
+              fullName: matched.fullName,
+              email: matched.email,
+              role: normalizeRole(matched.role),
+              studentId: matched.studentId,
+              source: 'local-user',
+            };
+            persistSessionUser(refreshedUser);
+            setCurrentUser(refreshedUser);
+            setLocalAuthenticated(true);
+          } else {
+            persistSessionUser(null);
+          }
+        } else if (restored.source === 'firebase') {
+          if (mounted) {
+            setCurrentUser(restored);
+            setLocalAuthenticated(true);
+          }
+        } else {
+          // Server-issued sessions require an in-memory Bearer token; ask user to re-sign in after full reload.
+          persistSessionUser(null);
+        }
       }
       if (mounted) setReady(true);
     })();
@@ -207,12 +302,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     testFirestoreConnection();
-    const unsub = onAuthStateChanged(auth, (user) => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        setFirebaseUser(null);
+        setAuthReady(true);
+        return;
+      }
+      const email = (user.email || '').trim().toLowerCase();
+      if (email) {
+        const users = await schoolRepo.listLocalUsers().catch(() => [] as LocalUserRecord[]);
+        const matched = users.find((u) => (u.email || '').trim().toLowerCase() === email);
+        if (matched && !matched.active) {
+          await signOut(auth).catch(() => undefined);
+          setFirebaseUser(null);
+          setCurrentUser(null);
+          setLocalAuthenticated(false);
+          persistSessionUser(null);
+          setAuthReady(true);
+          toast('error', 'This account has been disabled by the administrator.');
+          return;
+        }
+        const resolvedRole: LocalUserRole = matched ? normalizeRole(matched.role) : 'admin';
+        const sessionUser: SessionUser = {
+          id: matched?.id || user.uid,
+          username: matched?.username || email.split('@')[0] || 'google-user',
+          fullName: matched?.fullName || user.displayName || email || 'Google User',
+          email: user.email || undefined,
+          role: resolvedRole,
+          studentId: matched?.studentId,
+          source: 'firebase',
+        };
+        setCurrentUser((prev) => (prev && prev.source !== 'firebase' ? prev : sessionUser));
+      }
       setFirebaseUser(user);
       setAuthReady(true);
     });
     return unsub;
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     const pendingCount = outbox.filter((i) => i.state === 'pending' || i.state === 'failed').length;
@@ -232,12 +358,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (next: SchoolSettings) => {
       const saved = await schoolRepo.saveSettings(
         next,
-        firebaseUser?.email || (localAuthenticated ? 'local-admin' : 'admin')
+        currentUser?.username || firebaseUser?.email || (localAuthenticated ? 'local-admin' : 'admin')
       );
       setSettings(saved);
       await refreshAll();
     },
-    [firebaseUser, localAuthenticated, refreshAll]
+    [currentUser, firebaseUser, localAuthenticated, refreshAll]
   );
 
   const setupLocalAdmin = useCallback(
@@ -272,7 +398,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         academicYear: params.academicYear.trim() || current.academicYear,
         setupCompleted: true,
       }, params.username.trim());
-      sessionStorage.setItem(SESSION_KEY, '1');
+      const uname = params.username.trim().toLowerCase();
+      const adminSession: SessionUser = {
+        id: 'primary',
+        username: uname,
+        fullName: params.adminName.trim(),
+        role: 'admin',
+        source: 'local-admin',
+      };
+      persistSessionUser(adminSession);
+      setCurrentUser(adminSession);
       setLocalAuthenticated(true);
       await refreshAll();
       toast('success', 'Institution setup completed. Welcome!');
@@ -303,29 +438,166 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const loginLocal = useCallback(
-    async (username: string, password: string): Promise<boolean> => {
-      const la = await schoolRepo.getLocalAuth();
-      if (!la) return false;
-      const { hash } = await hashPassword(password, la.passwordSalt);
-      if (username.trim().toLowerCase() === la.adminUsername && hash === la.passwordHash) {
-        sessionStorage.setItem(SESSION_KEY, '1');
-        setLocalAuthenticated(true);
-        toast('success', 'Signed in to local workspace.');
-        return true;
+    async (username: string, password: string): Promise<LoginResult> => {
+      const normalizedUsername = username.trim().toLowerCase();
+      if (!normalizedUsername || !password) {
+        return { ok: false, error: 'Username and password are required.' };
       }
-      return false;
+
+      // 1. Check primary local administrator account (IndexedDB PBKDF2-SHA256)
+      const la = await schoolRepo.getLocalAuth();
+      if (la && normalizedUsername === la.adminUsername.trim().toLowerCase()) {
+        const { hash } = await hashPassword(password, la.passwordSalt);
+        if (safeEqualString(hash, la.passwordHash)) {
+          const role: LocalUserRole = normalizeRole(la.role || 'admin');
+          const sessionUser: SessionUser = {
+            id: la.id,
+            username: la.adminUsername,
+            fullName: la.adminName,
+            role,
+            source: 'local-admin',
+          };
+          setAuthToken(null);
+          persistSessionUser(sessionUser);
+          setCurrentUser(sessionUser);
+          setLocalAuthenticated(true);
+          toast('success', 'Signed in to local workspace.');
+          return {
+            ok: true,
+            user: sessionUser,
+            role,
+            redirectTo: getDefaultRouteForRole(role),
+          };
+        }
+        return { ok: false, error: 'Invalid username or password.' };
+      }
+
+      // 2. Check role-based local users (teachers, students, accountants, viewers, admins)
+      const users = await schoolRepo.listLocalUsers();
+      const matched = users.find((u) => u.username.trim().toLowerCase() === normalizedUsername);
+      if (matched) {
+        if (!matched.active) {
+          return { ok: false, error: 'This account has been disabled by the administrator.' };
+        }
+        const { hash } = await hashPassword(password, matched.passwordSalt);
+        if (!safeEqualString(hash, matched.passwordHash)) {
+          return { ok: false, error: 'Invalid username or password.' };
+        }
+        const ts = nowIso();
+        await schoolRepo.saveLocalUser({ ...matched, lastLoginAt: ts, updatedAt: ts }, matched.username);
+        const role: LocalUserRole = normalizeRole(matched.role);
+        const sessionUser: SessionUser = {
+          id: matched.id,
+          username: matched.username,
+          fullName: matched.fullName,
+          email: matched.email,
+          role,
+          studentId: matched.studentId,
+          source: 'local-user',
+        };
+        setAuthToken(null);
+        persistSessionUser(sessionUser);
+        setCurrentUser(sessionUser);
+        setLocalAuthenticated(true);
+        await refreshAll();
+        toast('success', `Signed in as ${matched.fullName}.`);
+        return {
+          ok: true,
+          user: sessionUser,
+          role,
+          redirectTo: getDefaultRouteForRole(role),
+        };
+      }
+
+      // 3. Fallback to backend RBAC login endpoint when server auth is configured & online
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: normalizedUsername, password }),
+        });
+        const data = (await res.json().catch(() => null)) as
+          | {
+              token?: string;
+              role?: string;
+              redirectTo?: string;
+              error?: string;
+              user?: {
+                id: string;
+                username: string;
+                fullName: string;
+                email?: string;
+                role: string;
+                studentId?: string;
+              };
+            }
+          | null;
+
+        if (res.ok && data?.token && data?.user) {
+          const role = normalizeRole(data.role || data.user.role);
+          const sessionUser: SessionUser = {
+            id: data.user.id,
+            username: data.user.username,
+            fullName: data.user.fullName,
+            email: data.user.email,
+            role,
+            studentId: data.user.studentId,
+            source: 'server',
+          };
+          setAuthToken(data.token);
+          persistSessionUser(sessionUser);
+          setCurrentUser(sessionUser);
+          setLocalAuthenticated(true);
+          toast('success', `Signed in as ${sessionUser.fullName}.`);
+          return {
+            ok: true,
+            user: sessionUser,
+            role,
+            redirectTo: data.redirectTo || getDefaultRouteForRole(role),
+          };
+        }
+
+        if (res.status === 401 || res.status === 403) {
+          return { ok: false, error: data?.error || 'Invalid username or password.' };
+        }
+      } catch {
+        // Offline or backend unreachable — fall through to generic invalid message.
+      }
+
+      return { ok: false, error: 'Invalid username or password.' };
     },
-    [toast]
+    [refreshAll, toast]
   );
 
   const signInGoogle = useCallback(async () => {
     try {
       const res = await signInWithPopup(auth, googleProvider);
       if (res.user) {
-        toast('success', `Signed in as ${res.user.email}`);
-        // Also ensure settings exist smoothly for cloud users
+        const email = (res.user.email || '').trim().toLowerCase();
+        const users = await schoolRepo.listLocalUsers();
+        const matched = email
+          ? users.find((u) => (u.email || '').trim().toLowerCase() === email)
+          : undefined;
+        if (matched && !matched.active) {
+          await signOut(auth).catch(() => undefined);
+          toast('error', 'This account has been disabled by the administrator.');
+          return;
+        }
+        const role: LocalUserRole = matched ? normalizeRole(matched.role) : 'admin';
+        const sessionUser: SessionUser = {
+          id: matched?.id || res.user.uid,
+          username: matched?.username || email.split('@')[0] || 'google-user',
+          fullName: matched?.fullName || res.user.displayName || email || 'Google User',
+          email: res.user.email || undefined,
+          role,
+          studentId: matched?.studentId,
+          source: 'firebase',
+        };
+        setAuthToken(null);
+        persistSessionUser(sessionUser);
+        setCurrentUser(sessionUser);
         setLocalAuthenticated(true);
-        sessionStorage.setItem(SESSION_KEY, '1');
+        toast('success', `Signed in as ${res.user.email}`);
       }
     } catch (e) {
       toast('error', `Google Sign-In failed: ${e instanceof Error ? e.message : String(e)}`);
@@ -333,7 +605,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [toast]);
 
   const logout = useCallback(async () => {
-    sessionStorage.removeItem(SESSION_KEY);
+    persistSessionUser(null);
+    setAuthToken(null);
+    setCurrentUser(null);
     setLocalAuthenticated(false);
     if (firebaseUser) {
       await signOut(auth).catch(() => undefined);
@@ -370,7 +644,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [firebaseUser, isOnline, refreshAll, toast]);
 
-  const currentActor = firebaseUser?.email || (localAuthenticated ? localAuthInfo?.adminUsername || 'admin' : 'guest');
+  const currentRole: LocalUserRole = currentUser?.role ?? (firebaseUser ? 'admin' : 'viewer');
+  const currentActor =
+    currentUser?.username || firebaseUser?.email || (localAuthenticated ? localAuthInfo?.adminUsername || 'admin' : 'guest');
 
   // Show warning banner if local admin credentials are still default/initial or unset (e.g., signed in via Google without setting local password)
   const needsCredentialUpdate =
@@ -406,6 +682,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         needsCredentialUpdate,
         hasLocalAuth,
         localAuthenticated,
+        currentUser,
+        currentRole,
+        authToken,
         firebaseUser,
         authReady,
         syncStatus,

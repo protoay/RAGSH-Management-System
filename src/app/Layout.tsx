@@ -33,6 +33,7 @@ import {
 import { useApp } from './AppContext';
 import { t, TranslationKey } from '../domain/i18n';
 import { DEFAULT_FEATURE_FLAGS, FeatureFlags } from '../domain/types';
+import { canAccessRoute, ROLE_META } from '../domain/rbac';
 import { getDeveloperCredit, LIFETIME_COPYRIGHT_BN, LIFETIME_COPYRIGHT_EN } from '../domain/credits';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 
@@ -45,6 +46,8 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { to: '/', labelKey: 'navDashboard', icon: LayoutDashboard },
+  { to: '/teacher-dashboard', labelKey: 'navTeacherDashboard', icon: LayoutDashboard },
+  { to: '/student-dashboard', labelKey: 'navStudentDashboard', icon: GraduationCap },
   { to: '/students', labelKey: 'navStudents', icon: Users },
   { to: '/attendance', labelKey: 'navAttendance', icon: CalendarCheck2 },
   { to: '/enquiries', labelKey: 'navEnquiries', icon: ClipboardList, flag: 'enquiriesEnabled' },
@@ -77,12 +80,20 @@ export const Layout: React.FC = () => {
     logout,
     signInGoogle,
     needsCredentialUpdate,
+    currentUser,
+    currentRole,
   } = useApp();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
   const lang = settings.language;
+  const roleMeta = ROLE_META[currentRole];
   const flags = { ...DEFAULT_FEATURE_FLAGS, ...(settings.featureFlags ?? {}) };
-  const visibleNavItems = NAV_ITEMS.filter((item) => !item.flag || flags[item.flag]);
+  const visibleNavItems = NAV_ITEMS.filter((item) => {
+    if (item.flag && !flags[item.flag]) return false;
+    if (item.to === '/teacher-dashboard' && currentRole !== 'teacher') return false;
+    if (item.to === '/student-dashboard' && currentRole !== 'student') return false;
+    return canAccessRoute(currentRole, item.to);
+  });
 
   const schoolTitle =
     (lang === 'bn' ? settings.schoolNameBn || settings.schoolName : settings.schoolName || settings.schoolNameBn) ||
@@ -184,16 +195,30 @@ export const Layout: React.FC = () => {
             </div>
           </div>
 
+          <div className="px-2 py-1.5 rounded-lg bg-white/10 space-y-1">
+            <div className="text-xs font-medium text-white truncate">
+              {currentUser?.fullName || firebaseUser?.displayName || firebaseUser?.email || currentUser?.username || 'User'}
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-mono text-white/70 truncate">
+                @{currentUser?.username || firebaseUser?.email?.split('@')[0] || 'guest'}
+              </span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${roleMeta.badgeCls}`}>
+                {lang === 'bn' ? roleMeta.labelBn : roleMeta.label}
+              </span>
+            </div>
+          </div>
+
           {firebaseUser ? (
             <div className="px-2 text-[11px] text-white/70 truncate">{firebaseUser.email}</div>
-          ) : (
+          ) : currentRole === 'admin' ? (
             <button
               onClick={signInGoogle}
               className="w-full py-1.5 px-3 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition"
             >
               {lang === 'bn' ? 'Google সিঙ্ক সংযোগ' : 'Connect Google Sync'}
             </button>
-          )}
+          ) : null}
 
           <button
             onClick={logout}
@@ -228,6 +253,11 @@ export const Layout: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <span
+              className={`hidden md:inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap ${roleMeta.badgeCls}`}
+            >
+              {lang === 'bn' ? roleMeta.labelBn : roleMeta.label}
+            </span>
             <PWAInstallButton />
             {firebaseUser && (
               <button
@@ -259,7 +289,7 @@ export const Layout: React.FC = () => {
         </header>
 
         <main className="flex-1 w-full max-w-[1460px] mx-auto p-4 sm:p-6 lg:p-7">
-          {needsCredentialUpdate && location.pathname !== '/settings' && (
+          {currentRole === 'admin' && needsCredentialUpdate && location.pathname !== '/settings' && (
             <div className="no-print mb-5 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-700/70 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-start gap-2.5 text-sm text-amber-900 dark:text-amber-100">
                 <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />

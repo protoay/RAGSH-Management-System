@@ -4,6 +4,8 @@ export const TRANSLATIONS = {
   bn: {
     appTitle: 'স্কুল ম্যানেজমেন্ট সিস্টেম',
     navDashboard: 'ড্যাশবোর্ড',
+    navTeacherDashboard: 'শিক্ষক ড্যাশবোর্ড',
+    navStudentDashboard: 'শিক্ষার্থী ড্যাশবোর্ড',
     navStudents: 'শিক্ষার্থী',
     navAttendance: 'দৈনিক হাজিরা',
     navEnquiries: 'ভর্তি অনুসন্ধান',
@@ -60,6 +62,8 @@ export const TRANSLATIONS = {
   en: {
     appTitle: 'School Management System',
     navDashboard: 'Dashboard',
+    navTeacherDashboard: 'Teacher Dashboard',
+    navStudentDashboard: 'Student Dashboard',
     navStudents: 'Students',
     navAttendance: 'Daily Attendance',
     navEnquiries: 'Admission Enquiries',
