@@ -1,0 +1,6 @@
+{
+  "name": "School Management System 2.1",
+  "description": "Offline-first installable School Management System with exact grading, GPA, marksheets, promotion, archives, backups, optional Firebase sync, public results, and AI tools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

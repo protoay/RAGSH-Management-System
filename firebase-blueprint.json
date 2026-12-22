@@ -1,0 +1,153 @@
+{
+  "entities": {
+    "UserSchoolRecord": {
+      "title": "UserSchoolRecord",
+      "description": "Synced school management entity owned by an authenticated institution user",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "entity": {
+          "type": "string",
+          "enum": ["settings", "student", "subject", "mark", "archive", "alumni", "audit"]
+        },
+        "entityId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "payload": {
+          "type": "object"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "entity", "entityId", "revision", "payload", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "PublicResult": {
+      "title": "PublicResult",
+      "description": "Minimized, read-only public exam result projection with zero private guardian or contact fields",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "academicYear": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "examId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "examName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "className": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "section": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "roll": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "studentName": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "schoolName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "eiin": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "totalMarks": {
+          "type": "number"
+        },
+        "fullMarks": {
+          "type": "number"
+        },
+        "gpa": {
+          "type": "number"
+        },
+        "letterGrade": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Passed", "Failed", "Incomplete", "NoSubjects"]
+        },
+        "position": {
+          "type": "integer"
+        },
+        "subjects": {
+          "type": "array"
+        },
+        "failedSubjects": {
+          "type": "array"
+        },
+        "missingSubjects": {
+          "type": "array"
+        },
+        "optionalBonusGp": {
+          "type": "number"
+        },
+        "optionalSurplusMarks": {
+          "type": "number"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "releaseAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "publishedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "academicYear", "examId", "examName", "className", "section", "roll", "studentName", "schoolName", "totalMarks", "fullMarks", "gpa", "letterGrade", "status", "subjects", "enabled", "publishedAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/records/{recordId}": {
+      "schema": { "$ref": "UserSchoolRecord" },
+      "description": "Private institution records scoped strictly to the authenticated Google account"
+    },
+    "/publicResults/{resultId}": {
+      "schema": { "$ref": "PublicResult" },
+      "description": "Published read-only result projections containing zero private guardian, mobile, DOB, or address PII"
+    }
+  }
+}

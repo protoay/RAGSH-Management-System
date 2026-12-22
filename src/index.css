@@ -1,0 +1,352 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-teal-primary: #0E5A61;
+  --color-teal-dark: #0A4349;
+  --color-teal-soft: #E6F1F2;
+  --color-ink: #16313A;
+  --color-canvas: #E9EEF0;
+  --color-success: #1D7A4D;
+  --color-error: #B3342F;
+  --color-warning: #E0A22A;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Bengali", "Nirmala UI", "Kalpurush", "Siyam Rupali", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: light;
+  --bg-canvas: #E9EEF0;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F4F7F8;
+  --text-ink: #16313A;
+  --text-muted: #526B73;
+  --border-hairline: #D4DEE1;
+  --brand-primary: #0E5A61;
+  --brand-dark: #0A4349;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #0F1A1E;
+  --bg-surface: #15242A;
+  --bg-subtle: #1B2E35;
+  --text-ink: #E8F0F2;
+  --text-muted: #99B0B8;
+  --border-hairline: #274049;
+  --brand-primary: #2B8D96;
+  --brand-dark: #1E6D75;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth focus visibility */
+:focus-visible {
+  outline: 2px solid #0E5A61;
+  outline-offset: 2px;
+}
+
+.dark :focus-visible {
+  outline-color: #4BB1BA;
+}
+
+@keyframes modalBackdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes previewReveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-modal-backdrop {
+  animation: modalBackdropFadeIn 220ms ease-out both;
+}
+
+.animate-modal-slide-in {
+  animation: modalSlideIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-preview-enter {
+  animation: previewReveal 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.print-zoom-canvas {
+  transition: zoom 160ms ease-out;
+  transform-origin: top center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-modal-backdrop,
+  .animate-modal-slide-in,
+  .animate-preview-enter {
+    animation: none !important;
+  }
+  .print-zoom-canvas {
+    transition: none !important;
+  }
+}
+
+/* Print Styles — Dedicated A4 Portrait, A4 Landscape, 4-up Admit Sheet & Legal Testimonial Engine */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+
+  @page landscape-sheet {
+    size: A4 landscape;
+    margin: 6mm;
+  }
+
+  @page admit-sheet {
+    size: A4 landscape;
+    margin: 5mm;
+  }
+
+  @page seat-plan-sheet {
+    size: A4 landscape;
+    margin: 6mm;
+  }
+
+  @page bench-sheet {
+    size: A4 portrait;
+    margin: 6mm;
+  }
+
+  @page testimonial-legal {
+    size: 14in 8.5in landscape;
+    margin: 5mm;
+  }
+
+  html,
+  html.dark,
+  body {
+    color-scheme: light !important;
+    --bg-canvas: #FFFFFF !important;
+    --bg-surface: #FFFFFF !important;
+    --bg-subtle: #F4F7F8 !important;
+    --text-ink: #000000 !important;
+    --text-muted: #334155 !important;
+    --border-hairline: #16313A !important;
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-family: "Kalpurush", "Noto Sans Bengali", "Nirmala UI", "Plus Jakarta Sans", sans-serif !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-landscape {
+    page: landscape-sheet;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: visible !important;
+  }
+
+  .print-admit-sheet {
+    page: admit-sheet;
+    page-break-after: always;
+    break-after: page;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .print-admit-sheet:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .admit-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 3mm !important;
+  }
+
+  .admit-card {
+    min-height: 95mm !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    box-shadow: none !important;
+  }
+
+  .print-seat-plan-sheet {
+    page: seat-plan-sheet;
+    page-break-after: always;
+    break-after: page;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-shadow: none !important;
+    border: 1px solid #16313A !important;
+    margin: 0 !important;
+    padding: 6mm !important;
+  }
+
+  .print-seat-plan-sheet:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .print-bench-sheet {
+    page: bench-sheet;
+    page-break-after: always;
+    break-after: page;
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .print-bench-sheet:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .print-testimonial {
+    page: testimonial-legal;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 7.9in !important;
+    min-height: 0 !important;
+    aspect-ratio: auto !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: hidden !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .marksheet-page {
+    page-break-after: always;
+    break-after: page;
+    box-shadow: none !important;
+    border: 1px solid #16313A !important;
+    margin: 0 auto !important;
+    padding: 10mm !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    background: #FFFFFF !important;
+    color: #16313A !important;
+  }
+
+  .marksheet-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .table-scroll {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  .print-zoom-canvas {
+    zoom: 1 !important;
+    transform: none !important;
+    width: auto !important;
+  }
+
+  .animate-modal-backdrop,
+  .animate-modal-slide-in,
+  .animate-preview-enter {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+
+  tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}
+
+.print-only {
+  display: none;
+}
+
+/* Scrollbar refinement for dense matrices */
+.table-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.table-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.table-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(22, 49, 58, 0.22);
+  border-radius: 9999px;
+}
+
+.dark .table-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(232, 240, 242, 0.22);
+}

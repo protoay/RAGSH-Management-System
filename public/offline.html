@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Offline — School Management System</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: "Noto Sans Bengali", "Plus Jakarta Sans", system-ui, sans-serif;
+        background: #E9EEF0;
+        color: #16313A;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        padding: 24px;
+      }
+      .card {
+        background: #FFFFFF;
+        border: 1px solid #D4DEE1;
+        border-radius: 10px;
+        max-width: 440px;
+        padding: 28px;
+        text-align: center;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 8px;
+        color: #0E5A61;
+      }
+      p {
+        font-size: 14px;
+        line-height: 1.6;
+        margin: 0 0 20px;
+        color: #526B73;
+      }
+      button {
+        background: #0E5A61;
+        color: #FFFFFF;
+        border: none;
+        border-radius: 8px;
+        padding: 10px 20px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>আপনি অফলাইনে আছেন / You are offline</h1>
+      <p>
+        School Management System stores all academic records locally on this device.
+        Reconnect to sync with the cloud or return to the cached workspace.
+      </p>
+      <button onclick="location.href='/'">Open Local Workspace</button>
+    </div>
+  </body>
+</html>

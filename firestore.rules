@@ -1,0 +1,135 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && request.auth.token.email == 'sl.protoay38@gmail.com';
+    }
+
+    function isValidUserRecord(data, userId) {
+      return data.keys().hasAll(['ownerId', 'entity', 'entityId', 'revision', 'payload', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'entity', 'entityId', 'revision', 'payload', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.entity in ['settings', 'student', 'subject', 'mark', 'archive', 'alumni', 'audit']
+        && data.entityId is string && data.entityId.size() > 0 && data.entityId.size() <= 128 && data.entityId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.revision is int && data.revision >= 1 && data.revision <= 1000000
+        && data.payload is map
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicResult(data) {
+      return data.keys().hasAll([
+          'ownerId', 'academicYear', 'examId', 'examName', 'className', 'section', 'roll',
+          'studentName', 'schoolName', 'eiin', 'totalMarks', 'fullMarks', 'gpa', 'letterGrade',
+          'status', 'position', 'subjects', 'failedSubjects', 'missingSubjects',
+          'optionalBonusGp', 'optionalSurplusMarks', 'enabled', 'releaseAt', 'publishedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'academicYear', 'examId', 'examName', 'className', 'section', 'roll',
+          'studentName', 'schoolName', 'eiin', 'totalMarks', 'fullMarks', 'gpa', 'letterGrade',
+          'status', 'position', 'subjects', 'failedSubjects', 'missingSubjects',
+          'optionalBonusGp', 'optionalSurplusMarks', 'enabled', 'releaseAt', 'publishedAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128
+        && data.academicYear is string && data.academicYear.size() > 0 && data.academicYear.size() <= 20
+        && data.examId is string && data.examId.size() > 0 && data.examId.size() <= 80
+        && data.examName is string && data.examName.size() <= 120
+        && data.className is string && data.className.size() > 0 && data.className.size() <= 40
+        && data.section is string && data.section.size() > 0 && data.section.size() <= 40
+        && data.roll is string && data.roll.size() > 0 && data.roll.size() <= 20
+        && data.studentName is string && data.studentName.size() > 0 && data.studentName.size() <= 150
+        && data.schoolName is string && data.schoolName.size() <= 200
+        && data.eiin is string && data.eiin.size() <= 40
+        && data.totalMarks is number && data.totalMarks >= 0 && data.totalMarks <= 10000
+        && data.fullMarks is number && data.fullMarks >= 0 && data.fullMarks <= 10000
+        && data.gpa is number && data.gpa >= 0 && data.gpa <= 5.0
+        && data.letterGrade is string && data.letterGrade.size() <= 10
+        && data.status in ['Passed', 'Failed', 'Incomplete', 'NoSubjects']
+        && (data.position == null || (data.position is int && data.position >= 1 && data.position <= 50000))
+        && data.subjects is list && data.subjects.size() <= 30
+        && data.failedSubjects is list && data.failedSubjects.size() <= 30
+        && data.missingSubjects is list && data.missingSubjects.size() <= 30
+        && data.optionalBonusGp is number && data.optionalBonusGp >= 0 && data.optionalBonusGp <= 5.0
+        && data.optionalSurplusMarks is number && data.optionalSurplusMarks >= 0 && data.optionalSurplusMarks <= 500
+        && data.enabled is bool
+        && (data.releaseAt == null || (data.releaseAt is string && data.releaseAt.size() <= 64))
+        && data.publishedAt is string && data.publishedAt.size() <= 64
+        && data.updatedAt is timestamp;
+    }
+
+    // Private synced school records per authenticated institution owner
+    match /users/{userId}/records/{recordId} {
+      allow get: if isValidId(userId) && isValidId(recordId) && (isOwner(userId) || isAdmin());
+      allow list: if isValidId(userId) && ((isOwner(userId) && resource.data.ownerId == request.auth.uid) || isAdmin());
+      allow create: if isVerified() && isValidId(userId) && isValidId(recordId)
+        && isOwner(userId)
+        && isValidUserRecord(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isValidId(recordId)
+        && isValidUserRecord(incoming(), userId)
+        && (isOwner(userId) || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().entity == existing().entity
+        && incoming().entityId == existing().entityId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['revision', 'payload', 'updatedBy', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(userId) && isValidId(recordId) && (isOwner(userId) || isAdmin());
+    }
+
+    // Public-safe result projections (strictly NO guardian/mobile/DOB/address/internal IDs)
+    match /publicResults/{resultId} {
+      allow get: if isValidId(resultId) && (
+        existing().enabled == true ||
+        (isSignedIn() && existing().ownerId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if (resource.data.enabled == true) || (isSignedIn() && resource.data.ownerId == request.auth.uid) || isAdmin();
+      allow create: if isVerified() && isValidId(resultId)
+        && isValidPublicResult(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(resultId)
+        && isValidPublicResult(incoming())
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'examName', 'schoolName', 'eiin', 'totalMarks', 'fullMarks', 'gpa', 'letterGrade',
+          'status', 'position', 'subjects', 'failedSubjects', 'missingSubjects',
+          'optionalBonusGp', 'optionalSurplusMarks', 'enabled', 'releaseAt', 'publishedAt', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(resultId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+  }
+}
