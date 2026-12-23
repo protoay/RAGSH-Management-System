@@ -17,7 +17,7 @@ if [[ ! -f package.json || ! -f vite.config.ts || ! -d src ]]; then
 fi
 
 echo "Installing the updated application dependencies..."
-npm install --legacy-peer-deps --no-audit --no-fund
+npm install --legacy-peer-deps --no-audit --no-fund --save-exact react-is@19.3.1
 
 echo "Running TypeScript validation..."
 npm run lint
