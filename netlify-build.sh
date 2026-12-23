@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ARCHIVE="RAGSH-Management-System-SUPABASE-LIVE-DEPLOY-CLEAN.zip"
+
+if [[ ! -s "$ARCHIVE" ]]; then
+  echo "ERROR: $ARCHIVE is missing. Upload the verified source ZIP to this branch first."
+  exit 1
+fi
+
+echo "Extracting verified RAGSH source archive..."
+unzip -oq "$ARCHIVE" -d .
+
+if [[ ! -f package.json || ! -f vite.config.ts || ! -d src ]]; then
+  echo "ERROR: The archive did not extract a valid Vite application."
+  exit 1
+fi
+
+echo "Installing the updated application dependencies..."
+npm install --no-audit --no-fund
+
+echo "Running TypeScript validation..."
+npm run lint
+
+echo "Running unit tests..."
+npm test
+
+echo "Building the production application..."
+npm run build
