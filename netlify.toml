@@ -2,3 +2,8 @@
   command = "bash netlify-build.sh"
   publish = "dist"
   functions = "netlify/functions"
+
+[build.environment]
+  # ADMIN_USERNAME is the existing Firebase owner email referenced in firestore.rules.
+  # It is an identifier, not an authentication secret. Keep all other secret scanning enabled.
+  SECRETS_SCAN_OMIT_KEYS = "ADMIN_USERNAME"
