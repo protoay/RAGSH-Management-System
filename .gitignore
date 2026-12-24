@@ -6,3 +6,5 @@ coverage/
 *.log
 .env*
 !.env.example
+*.zip
+!RAGSH-Management-System-SUPABASE-LIVE-DEPLOY-CLEAN.zip
